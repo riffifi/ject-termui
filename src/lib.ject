@@ -1,0 +1,281 @@
+import "system" as system
+
+const ESC = "\u001b["
+const STYLES = {bold: "1", dim: "2", italic: "3", underline: "4", red: "31", green: "32", yellow: "33", blue: "34", magenta: "35", cyan: "36"}
+const CONTROLS = "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u000b\u000c\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f\u007f\u0080\u0081\u0082\u0083\u0084\u0085\u0086\u0087\u0088\u0089\u008a\u008b\u008c\u008d\u008e\u008f\u0090\u0091\u0092\u0093\u0094\u0095\u0096\u0097\u0098\u0099\u009a\u009b\u009c\u009d\u009e\u009f"
+
+# Renderers accept ordinary values and strip control bytes from their content.
+fn clean(value)
+    let text = replace(to_string(value), "\r\n", "\n")
+    let output = []
+    for character in split(text, "")
+        if character == "\t"
+            output.push("    ")
+        elseif character == "\r" or character in CONTROLS
+            output.push("�")
+        else
+            output.push(character)
+        end
+    end
+    return join(output, "")
+end
+
+export fn console(width=nil, color=false, live=false, measure=len)
+    let columns = width
+    if columns == nil
+        let setting = system.env("COLUMNS")
+        if setting != nil
+            try
+                columns = to_int(setting)
+            catch _error
+                columns = nil
+            end
+        end
+        if type_of(columns) != "integer" or columns < 8 or columns > 500
+            columns = 80
+        end
+    end
+    assert(type_of(columns) == "integer" and columns >= 8 and columns <= 500, "console width must be between 8 and 500")
+    if width == nil and live
+        columns = max(8, columns - 1)
+    end
+    let no_color = system.env("NO_COLOR")
+    return {width: columns, color: color and (no_color == nil or no_color == ""), live: live, measure: measure}
+end
+
+fn single_line(value)
+    return replace(clean(value), "\n", " ")
+end
+
+fn cell_width(config, text)
+    let width = config.measure(text)
+    assert(type_of(width) == "integer" and width >= 0, "console measure must return a non-negative integer")
+    return width
+end
+
+export fn style(config, value, styles)
+    let text = clean(value)
+    let codes = []
+    for name in styles
+        assert(has_key(STYLES, name), "unknown terminal style: " + name)
+        codes.push(STYLES[name])
+    end
+    if not config.color or len(codes) == 0
+        return text
+    end
+    return ESC + join(codes, ";") + "m" + text + ESC + "0m"
+end
+
+fn fit(config, text, width)
+    if cell_width(config, text) <= width
+        return text
+    end
+    let result = ""
+    for character in split(text, "")
+        let candidate = result + character
+        if cell_width(config, candidate) >= width
+            return result + "~"
+        end
+        result = candidate
+    end
+    return result + "~"
+end
+
+fn pad(config, text, width, right=false)
+    let gap = repeat(" ", width - cell_width(config, text))
+    if right
+        return gap + text
+    end
+    return text + gap
+end
+
+export fn rule(config, title="")
+    let label = single_line(title)
+    if label == ""
+        return repeat("-", config.width)
+    end
+    label = " " + fit(config, label, config.width - 4) + " "
+    let left = to_int((config.width - cell_width(config, label)) / 2)
+    return repeat("-", left) + label + repeat("-", config.width - left - cell_width(config, label))
+end
+
+export fn panel(config, body, title="")
+    let interior = config.width - 4
+    let result = []
+    let label = single_line(title)
+    let top = repeat("-", config.width - 2)
+    if label != ""
+        label = " " + fit(config, label, interior - 1) + " "
+        top = label + repeat("-", config.width - 2 - cell_width(config, label))
+    end
+    result.push("+" + top + "+")
+    for line in split(clean(body), "\n")
+        if line == ""
+            result.push("| " + repeat(" ", interior) + " |")
+        else
+            let part = ""
+            for character in split(line, "")
+                let next = part + character
+                if cell_width(config, next) > interior
+                    result.push("| " + pad(config, part, interior) + " |")
+                    part = character
+                    if cell_width(config, part) > interior
+                        part = "~"
+                    end
+                else
+                    part = next
+                end
+            end
+            result.push("| " + pad(config, part, interior) + " |")
+        end
+    end
+    result.push("+" + repeat("-", config.width - 2) + "+")
+    return join(result, "\n")
+end
+
+fn row_text(config, row, widths, align)
+    let result = "|"
+    for index in 0..len(widths)
+        let text = fit(config, single_line(row[index]), widths[index])
+        result += " " + pad(config, text, widths[index], align[index] == "right") + " |"
+    end
+    return result
+end
+
+export fn table(config, headings, rows, align=[])
+    assert(type_of(headings) == "array" and len(headings) > 0, "table needs at least one heading")
+    let count = len(headings)
+    assert(type_of(rows) == "array", "table rows must be an array")
+    assert(type_of(align) == "array", "table alignment must be an array")
+    assert(config.width >= count * 4 + 1, "console is too narrow for the number of table columns")
+    assert(len(align) == 0 or len(align) == count, "table alignment must match its column count")
+    if len(align) == 0
+        align = ["left" for _heading in headings]
+    end
+    for direction in align
+        assert(direction == "left" or direction == "right", "table alignment must be left or right")
+    end
+    let widths = [max(1, cell_width(config, single_line(heading))) for heading in headings]
+    for row in rows
+        assert(type_of(row) == "array" and len(row) == count, "table row length must match its column count")
+        for index in 0..count
+            widths[index] = max(widths[index], cell_width(config, single_line(row[index])))
+        end
+    end
+    let available = config.width - 3 * count - 1
+    let capped = 0
+    for index in 0..count
+        widths[index] = min(widths[index], available)
+        capped += widths[index]
+    end
+    while capped > available
+        let largest = 0
+        for index in 1..count
+            if widths[index] > widths[largest]
+                largest = index
+            end
+        end
+        widths[largest] -= 1
+        capped -= 1
+    end
+    let border = "+" + join([repeat("-", width + 2) for width in widths], "+") + "+"
+    let result = [border, row_text(config, headings, widths, align), border]
+    for row in rows
+        result.push(row_text(config, row, widths, align))
+    end
+    result.push(border)
+    return join(result, "\n")
+end
+
+export fn progress(config, completed, total, label="")
+    assert(type_of(completed) == "integer" and completed >= 0, "completed work must be a non-negative integer")
+    assert(type_of(total) == "integer" and total > 0, "total work must be a positive integer")
+    let ratio = min(completed, total) / total
+    let footer = " " + to_int(ratio * 100 + 0.5) + "%"
+    let width = config.width - len(footer) - 2
+    let filled = to_int(width * ratio)
+    let bar = "[" + repeat("#", filled) + repeat("-", width - filled) + "]" + footer
+    let title = single_line(label)
+    if title != ""
+        return fit(config, title, config.width) + "\n" + bar
+    end
+    return bar
+end
+
+# A live region owns the terminal lines from its first update until finish.
+export fn region(config)
+    return {config: config, lines: 0, last: nil, finished: false}
+end
+
+export fn update(region, frame)
+    assert(not region.finished, "cannot update a finished terminal region")
+    let lines = []
+    for line in split(clean(frame), "\n")
+        lines.push(fit(region.config, line, region.config.width))
+    end
+    let text = join(lines, "\n")
+    if text == region.last
+        return
+    end
+    if region.config.live and region.lines > 0
+        print(ESC + region.lines + "A" + ESC + "J" + text)
+    else
+        print(text)
+    end
+    region.lines = len(lines)
+    region.last = text
+end
+
+export fn finish(region)
+    region.finished = true
+end
+
+# Frames, timing and frame selection adapted from Rich's spinner.py and
+# _spinners.py. See LICENSE-Rich.md and LICENSE-cli-spinners.md.
+const SPINNERS = {
+    line: {interval: 130, frames: ["-", "\\", "|", "/"]},
+    dots: {interval: 80, frames: split("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", "")},
+    arc: {interval: 100, frames: split("◜◠◝◞◡◟", "")}
+}
+
+export fn spinner(config, elapsed_ms, label="", preset="line")
+    assert(type_of(elapsed_ms) == "integer" and elapsed_ms >= 0, "spinner needs non-negative elapsed milliseconds")
+    assert(has_key(SPINNERS, preset), "unknown spinner preset: " + preset)
+    let animation = SPINNERS[preset]
+    let index = to_int(elapsed_ms / animation.interval) % len(animation.frames)
+    let caption = single_line(label)
+    if caption == ""
+        return animation.frames[index]
+    end
+    return fit(config, animation.frames[index] + " " + caption, config.width)
+end
+
+# Branch guides adapted from Rich's tree.py.
+export fn branch(label, children=[])
+    assert(type_of(children) == "array", "branch children must be an array")
+    return {label: label, children: children}
+end
+
+fn tree_lines(config, children, prefix, guides, lines)
+    for index in 0..len(children)
+        let child = children[index]
+        let connector = guides.tee
+        let indent = guides.stem
+        if index == len(children) - 1
+            connector = guides.elbow
+            indent = "    "
+        end
+        lines.push(fit(config, prefix + connector + single_line(child.label), config.width))
+        tree_lines(config, child.children, prefix + indent, guides, lines)
+    end
+end
+
+export fn tree(config, root, unicode=false)
+    let guides = {tee: "+-- ", elbow: "`-- ", stem: "|   "}
+    if unicode
+        guides = {tee: "├── ", elbow: "└── ", stem: "│   "}
+    end
+    let lines = [fit(config, single_line(root.label), config.width)]
+    tree_lines(config, root.children, "", guides, lines)
+    return join(lines, "\n")
+end

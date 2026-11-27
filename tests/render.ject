@@ -1,0 +1,34 @@
+import "../src/lib" as ui
+
+let config = ui.console(width=12)
+assert(ui.style(config, "ready", ["bold", "green"]) == "ready")
+assert(ui.style(config, "one\u001b[2J\r\ntwo\t!", []) == "one�[2J\ntwo    !")
+assert(ui.rule(config, "OK") == "---- OK ----")
+assert(ui.panel(config, "ABCDEFGHI", "Log") == "+ Log -----+\n| ABCDEFGH |\n| I        |\n+----------+")
+assert(ui.table(ui.console(width=20), ["Job", "n"], [["test", 2], ["pack", 10]], align=["left", "right"]) == "+------+----+\n| Job  |  n |\n+------+----+\n| test |  2 |\n| pack | 10 |\n+------+----+")
+for line in split(ui.table(ui.console(width=9), ["Long", "Heading"], [["another", "word"]]), "\n")
+    assert(len(line) == 9)
+end
+assert(ui.progress(config, 1, 2) == "[###---] 50%")
+assert(ui.progress(config, 3, 2) == "[#####] 100%")
+let region = ui.region(config)
+ui.finish(region)
+assert(region.finished)
+let rejected = false
+try
+    ui.update(region, "closed")
+catch _error
+    rejected = true
+end
+assert(rejected)
+
+assert(ui.spinner(config, 0, "Loading") == "- Loading")
+assert(ui.spinner(config, 130) == "\\")
+assert(ui.spinner(config, 520) == "-")
+assert(ui.spinner(config, 80, preset="dots") == "⠙")
+let files = ui.branch("release", [
+    ui.branch("src", [ui.branch("main.ject")]),
+    ui.branch("README")
+])
+assert(ui.tree(ui.console(width=30), files) == "release\n+-- src\n|   `-- main.ject\n`-- README")
+assert(ui.tree(config, ui.branch("app", [ui.branch("src")]), unicode=true) == "app\n└── src")

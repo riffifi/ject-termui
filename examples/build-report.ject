@@ -1,0 +1,17 @@
+import "system" as system
+import "../src/lib" as ui
+
+let flags = system.args()
+let config = ui.console(color="--color" in flags, live="--live" in flags)
+let tasks = [["Compile extension", "done"], ["Run language tests", "done"], ["Package release", "done"]]
+let region = ui.region(config)
+for completed in 1..4
+    ui.update(region, ui.progress(config, completed, len(tasks), "Building Ject"))
+    if config.live
+        system.sleep(180)
+    end
+end
+ui.finish(region)
+print(ui.rule(config, "Build report"))
+print(ui.table(config, ["Task", "Result"], tasks))
+print(ui.style(config, "Release package ready", ["bold", "green"]))
