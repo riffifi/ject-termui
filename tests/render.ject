@@ -32,3 +32,4 @@ let files = ui.branch("release", [
 ])
 assert(ui.tree(ui.console(width=30), files) == "release\n+-- src\n|   `-- main.ject\n`-- README")
 assert(ui.tree(config, ui.branch("app", [ui.branch("src")]), unicode=true) == "app\n└── src")
+assert(ui.progress(config, 999, 1000) == "[#####-] 99%")

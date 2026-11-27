@@ -191,7 +191,11 @@ export fn progress(config, completed, total, label="")
     assert(type_of(completed) == "integer" and completed >= 0, "completed work must be a non-negative integer")
     assert(type_of(total) == "integer" and total > 0, "total work must be a positive integer")
     let ratio = min(completed, total) / total
-    let footer = " " + to_int(ratio * 100 + 0.5) + "%"
+    let percent = to_int(ratio * 100 + 0.5)
+    if completed < total
+        percent = min(percent, 99)
+    end
+    let footer = " " + percent + "%"
     let width = config.width - len(footer) - 2
     let filled = to_int(width * ratio)
     let bar = "[" + repeat("#", filled) + repeat("-", width - filled) + "]" + footer
