@@ -7,7 +7,7 @@ Write a build report, file browser listing, or progress display with ordinary Je
 In an existing Ject project, run:
 
 ```sh
-ject add termui --git https://github.com/riffifi/ject-termui --tag v0.1.0
+ject add termui --git https://github.com/riffifi/ject-termui --tag v0.2.0
 ject install --locked
 ```
 
@@ -45,6 +45,7 @@ Enable live mode only when writing to an ANSI-capable terminal. A live region re
 
 - `console(width=nil, color=false, live=false, measure=len)` creates a configuration. Width comes from `COLUMNS` or defaults to 80. In live mode, the automatic width reserves one column to avoid wrapping. An explicit width is the usable number of columns. The default width function counts Unicode scalar values. Supply a cell-width function for wide or combining characters. It should report one cell for printable ASCII.
 - `style(terminal, value, styles)` applies a list of style names. Supported names are `bold`, `dim`, `italic`, `underline`, `red`, `green`, `yellow`, `blue`, `magenta`, and `cyan`.
+- `clip(terminal, value, width=nil)` sanitizes a single line and truncates it to the given width.
 - `rule(terminal, title="")` draws a horizontal divider.
 - `panel(terminal, body, title="")` draws a bordered, wrapped block of text.
 - `table(terminal, headings, rows, align=[])` renders rows and headings with optional `"left"` or `"right"` alignment for each column. Cells that exceed the available width are truncated with `~`.

@@ -283,3 +283,13 @@ export fn tree(config, root, unicode=false)
     tree_lines(config, root.children, "", guides, lines)
     return join(lines, "\n")
 end
+
+# Reserve columns for surrounding layout when clipping a single line.
+export fn clip(config, value, width=nil)
+    let columns = width
+    if columns == nil
+        columns = config.width
+    end
+    assert(type_of(columns) == "integer" and columns >= 1 and columns <= config.width, "clip width must fit the console")
+    return fit(config, single_line(value), columns)
+end
