@@ -198,6 +198,9 @@ export fn progress(config, completed, total, label="")
     let footer = " " + percent + "%"
     let width = config.width - len(footer) - 2
     let filled = to_int(width * ratio)
+    if completed < total
+        filled = min(filled, width - 1)
+    end
     let bar = "[" + repeat("#", filled) + repeat("-", width - filled) + "]" + footer
     let title = single_line(label)
     if title != ""
